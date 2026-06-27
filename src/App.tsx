@@ -3,6 +3,8 @@ import { usePlan } from './store/planStore'
 import { Toolbar } from './components/Toolbar'
 import { Sidebar } from './components/Sidebar'
 import { Canvas } from './components/Canvas'
+import { MobileShell } from './components/mobile/MobileShell'
+import { useIsMobile } from './hooks/useIsMobile'
 import type { Tool } from './types'
 
 const TOOL_KEYS: Record<string, Tool> = {
@@ -16,6 +18,7 @@ const TOOL_KEYS: Record<string, Tool> = {
 
 export default function App() {
   const svgRef = useRef<SVGSVGElement>(null)
+  const isMobile = useIsMobile()
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -58,6 +61,10 @@ export default function App() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
+
+  if (isMobile) {
+    return <MobileShell svgRef={svgRef} />
+  }
 
   return (
     <div className="app">

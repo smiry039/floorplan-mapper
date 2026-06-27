@@ -12,7 +12,7 @@ const PALETTE = [
   '#e0e7ff', '#ccfbf1', '#fee2e2', '#ecfccb', '#e2e8f0',
 ]
 
-const OPENING_LABEL: Record<OpeningType, string> = {
+export const OPENING_LABEL: Record<OpeningType, string> = {
   door: 'Door',
   window: 'Window',
   hollow: 'Opening',
@@ -55,7 +55,7 @@ function RectPanel() {
   )
 }
 
-function OpeningEditor({ room, opening }: { room: Room; opening: Opening }) {
+export function OpeningEditor({ room, opening }: { room: Room; opening: Opening }) {
   const update = usePlan((s) => s.updateOpening)
   const remove = usePlan((s) => s.deleteOpening)
   const unit = usePlan((s) => s.plan.unit)
@@ -107,7 +107,7 @@ function OpeningEditor({ room, opening }: { room: Room; opening: Opening }) {
   )
 }
 
-function RoomPanel({ room }: { room: Room }) {
+export function RoomPanel({ room }: { room: Room }) {
   const rename = usePlan((s) => s.renameRoom)
   const setColor = usePlan((s) => s.setRoomColor)
   const deleteRoom = usePlan((s) => s.deleteRoom)

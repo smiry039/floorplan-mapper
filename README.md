@@ -38,10 +38,12 @@ measurements — the plan draws itself as you go.
 - **Editing** — select rooms, drag to move, drag corners to reshape, recolour, rename, delete.
 - **Undo / redo**, autosave to the browser, and **JSON / PNG export** (+ JSON import).
 - **Units** — metric today, with a working imperial (ft/in) toggle already wired in.
-- **Mobile-ready** — below 760px the UI reflows to a phone layout: a bottom tool
-  bar, a collapsible bottom-sheet for panels, and a compact header with an
-  overflow menu. The canvas supports **pinch-to-zoom**, **two-finger / one-finger
-  pan**, and **tap-to-place** with finger-sized hit targets.
+- **Dedicated mobile UI** — below 760px a separate phone shell renders (not a
+  reflow of the desktop): a compact header, a **full-height canvas that's never
+  covered**, a **slim contextual dock below it** (e.g. a one-row direction strip +
+  length + Add for walking walls), and clean bottom **tabs** (Select / Room /
+  Walls / Openings). The canvas supports **pinch-to-zoom**, **one/two-finger pan**,
+  and **tap-to-place** with finger-sized hit targets.
 
 ## Run it
 

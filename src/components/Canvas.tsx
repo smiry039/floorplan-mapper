@@ -130,7 +130,14 @@ const TOOL_HINTS: Record<string, string> = {
   hollow: 'Click on a wall to add a hollow opening (a plain gap). Set its width & position in the panel.',
 }
 
-export function Canvas({ svgRef }: { svgRef: RefObject<SVGSVGElement> }) {
+export function Canvas({
+  svgRef,
+  variant = 'desktop',
+}: {
+  svgRef: RefObject<SVGSVGElement>
+  variant?: 'desktop' | 'mobile'
+}) {
+  const mobile = variant === 'mobile'
   const containerRef = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ w: 1000, h: 700 })
   const [view, setView] = useState<View | null>(null)
@@ -573,7 +580,7 @@ export function Canvas({ svgRef }: { svgRef: RefObject<SVGSVGElement> }) {
   const showHandles = tool === 'select'
 
   return (
-    <div className="canvas" ref={containerRef}>
+    <div className={`canvas ${mobile ? 'mobile' : ''}`} ref={containerRef}>
       <svg
         ref={svgRef}
         width={size.w}
@@ -623,17 +630,19 @@ export function Canvas({ svgRef }: { svgRef: RefObject<SVGSVGElement> }) {
         )}
       </svg>
 
-      <div className="canvas-hint">{hint}</div>
+      {!mobile && <div className="canvas-hint">{hint}</div>}
 
       <div className="canvas-controls">
-        <button onClick={() => zoomBy(1.2)} title="Zoom in">+</button>
-        <button onClick={() => zoomBy(1 / 1.2)} title="Zoom out">−</button>
+        {!mobile && <button onClick={() => zoomBy(1.2)} title="Zoom in">+</button>}
+        {!mobile && <button onClick={() => zoomBy(1 / 1.2)} title="Zoom out">−</button>}
         <button onClick={fit} title="Fit to plan">Fit</button>
       </div>
 
-      <div className="canvas-readout">
-        {cursor ? `x ${cursor.x.toFixed(2)} m,  y ${cursor.y.toFixed(2)} m` : `${Math.round(view.scale)} px/m`}
-      </div>
+      {!mobile && (
+        <div className="canvas-readout">
+          {cursor ? `x ${cursor.x.toFixed(2)} m,  y ${cursor.y.toFixed(2)} m` : `${Math.round(view.scale)} px/m`}
+        </div>
+      )}
     </div>
   )
 }

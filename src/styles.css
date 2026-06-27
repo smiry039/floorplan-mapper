@@ -1155,3 +1155,331 @@ select {
     height: 32px;
   }
 }
+
+/* ===================================================================== */
+/* Dedicated mobile shell (rendered instead of the desktop layout)        */
+/* ===================================================================== */
+.m-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--panel);
+}
+.m-shell input,
+.m-shell select {
+  font-size: 16px; /* prevent iOS focus-zoom */
+}
+
+/* Top bar */
+.m-topbar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  padding-top: calc(8px + env(safe-area-inset-top, 0px));
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+  z-index: 5;
+}
+.m-title {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid transparent;
+  background: transparent;
+  font-weight: 700;
+  color: var(--ink);
+  padding: 7px 8px;
+  border-radius: 8px;
+}
+.m-title:focus {
+  outline: none;
+  background: var(--panel-2);
+  border-color: var(--border);
+}
+.m-top-actions {
+  display: flex;
+  gap: 4px;
+}
+.m-iconbtn {
+  width: 38px;
+  height: 38px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  font-size: 17px;
+  color: var(--ink);
+  display: grid;
+  place-items: center;
+}
+.m-iconbtn:disabled {
+  opacity: 0.4;
+}
+
+/* Overflow menu */
+.m-menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+}
+.m-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 10px;
+  z-index: 41;
+  min-width: 210px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+}
+.m-menu button {
+  text-align: left;
+  padding: 12px;
+  border: none;
+  background: transparent;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.m-menu button:active {
+  background: var(--panel-2);
+}
+.m-menu-units {
+  display: flex;
+  gap: 6px;
+  padding: 2px 2px 6px;
+}
+.m-menu-units button {
+  flex: 1;
+  text-align: center;
+  padding: 10px 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-weight: 700;
+}
+.m-menu-units button.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+/* Canvas fills all remaining space ABOVE the dock (never covered). */
+.m-canvas-area {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+.m-canvas-area .canvas {
+  position: absolute;
+  inset: 0;
+  flex: none;
+}
+.m-canvas-area .canvas-controls {
+  right: 12px;
+  bottom: 12px;
+}
+.m-canvas-area .canvas-controls button {
+  width: 42px;
+  height: 42px;
+}
+
+/* Contextual dock (sits below the canvas) */
+.m-dock {
+  flex-shrink: 0;
+  background: var(--panel);
+  border-top: 1px solid var(--border);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 52vh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.m-dock-row {
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+}
+.m-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+/* Mobile buttons */
+.m-btn {
+  border: 1px solid var(--border);
+  background: var(--panel);
+  border-radius: 9px;
+  padding: 11px 14px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.m-btn.block {
+  width: 100%;
+}
+.m-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.m-btn.success {
+  background: var(--success);
+  border-color: var(--success);
+  color: #fff;
+}
+.m-btn.danger {
+  background: #fff;
+  border-color: #fecaca;
+  color: var(--danger);
+}
+.m-btn.sm {
+  padding: 9px 11px;
+  font-size: 13px;
+}
+.m-btn:disabled {
+  opacity: 0.5;
+}
+
+/* Walls dock */
+.m-dir-strip {
+  display: flex;
+  gap: 4px;
+}
+.m-dir-strip button {
+  flex: 1;
+  padding: 10px 0;
+  border: 1px solid var(--border);
+  background: var(--panel-2);
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+.m-dir-strip button.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.m-walls-entry {
+  align-items: center;
+}
+.m-length {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 12px;
+  color: var(--ink);
+  background: #fff;
+}
+.m-length:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.m-walls-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+.m-walls-actions {
+  display: flex;
+  gap: 6px;
+}
+
+/* Openings dock segmented control */
+.m-seg {
+  display: flex;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.m-seg button {
+  flex: 1;
+  padding: 12px 0;
+  border: none;
+  border-right: 1px solid var(--border);
+  background: var(--panel);
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.m-seg button:last-child {
+  border-right: none;
+}
+.m-seg button.active {
+  background: var(--accent);
+  color: #fff;
+}
+
+/* Select dock */
+.m-select-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.m-sel-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.m-sel-info strong {
+  font-size: 15px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.m-sel-info .muted {
+  font-size: 12px;
+  color: var(--muted);
+}
+.m-edit-sheet {
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+}
+
+/* Bottom tab bar */
+.m-tabbar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: stretch;
+  border-top: 1px solid var(--border);
+  background: var(--panel);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  z-index: 5;
+}
+.m-tab {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 2px;
+  border: none;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 11px;
+  font-weight: 600;
+}
+.m-tab-icon {
+  font-size: 19px;
+  line-height: 1;
+}
+.m-tab.active {
+  color: var(--accent);
+}
