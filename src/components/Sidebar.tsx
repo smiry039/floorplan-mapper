@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { usePlan } from '../store/planStore'
 import type { Opening, OpeningType, Room } from '../types'
 import { distance, polygonArea, polygonPerimeter } from '../lib/geometry'
-import { entryUnitLabel, formatArea, formatLength } from '../lib/units'
+import { entryUnitLabel, formatArea, formatLength, parseLength } from '../lib/units'
 import { LengthField } from './LengthField'
 import { OpeningPositionEditor } from './OpeningPositionEditor'
 import { WallWalker } from './WallWalker'
@@ -27,6 +27,105 @@ function wallLength(room: Room, wallIndex: number): number {
   const a = room.vertices[wallIndex]
   const b = room.vertices[(wallIndex + 1) % room.vertices.length]
   return a && b ? distance(a, b) : 0
+}
+
+function MeasurePanel() {
+  const measure = usePlan((s) => s.measure)
+  const plan = usePlan((s) => s.plan)
+  const unit = usePlan((s) => s.plan.unit)
+  const setMeasureAnchor = usePlan((s) => s.setMeasureAnchor)
+  const setMeasureDir = usePlan((s) => s.setMeasureDir)
+  const addMeasurement = usePlan((s) => s.addMeasurement)
+  const clearGuides = usePlan((s) => s.clearGuides)
+  const [distStr, setDistStr] = useState('')
+  const meters = parseLength(distStr, unit)
+  const valid = meters !== null && meters > 0
+
+  const addMark = () => {
+    if (!valid) return
+    addMeasurement(meters as number)
+    setDistStr('')
+  }
+
+  if (!measure.anchor) {
+    return (
+      <div className="panel">
+        <p className="panel-help">
+          Hook your tape at an anchor, measure along a wall, and every distance you enter squares
+          off guidelines. Trace the room over the crossings afterwards.
+        </p>
+        <button className="btn btn-primary block" onClick={() => setMeasureAnchor({ x: 0, y: 0 })}>
+          Anchor at the origin (0, 0)
+        </button>
+        <p className="panel-help muted">…or click the canvas to place the anchor anywhere.</p>
+      </div>
+    )
+  }
+
+  return (
+    <div className="panel">
+      <div className="field">
+        <label>Measuring direction</label>
+        <div className="row">
+          {(
+            [
+              ['→ E', 90],
+              ['↑ N', 0],
+              ['← W', 270],
+              ['↓ S', 180],
+            ] as Array<[string, number]>
+          ).map(([label, deg]) => (
+            <button
+              key={deg}
+              className={`btn ${measure.dirDeg === deg ? 'btn-primary' : ''}`}
+              style={{ flex: 1 }}
+              onClick={() => setMeasureDir(deg)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <div className="bearing-row">
+          <input
+            type="number"
+            value={Math.round(measure.dirDeg)}
+            onChange={(e) => {
+              const n = Number(e.target.value)
+              if (!Number.isNaN(n)) setMeasureDir(n)
+            }}
+          />
+          <span className="bearing-unit">° from North</span>
+        </div>
+      </div>
+      <div className="field">
+        <label>Distance from anchor</label>
+        <input
+          autoFocus
+          value={distStr}
+          placeholder={`e.g. 2.4 (${entryUnitLabel(unit)})`}
+          onChange={(e) => setDistStr(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') addMark()
+          }}
+        />
+      </div>
+      <button className="btn btn-primary block" disabled={!valid} onClick={addMark}>
+        Drop mark ↵
+      </button>
+      <p className="panel-help muted">
+        {plan.guides.length} guide{plan.guides.length === 1 ? '' : 's'} so far. Click the canvas to
+        move the anchor.
+      </p>
+      <button
+        className="btn btn-danger block"
+        onClick={() => {
+          if (plan.guides.length === 0 || confirm('Clear all guides and marks?')) clearGuides()
+        }}
+      >
+        Clear guides
+      </button>
+    </div>
+  )
 }
 
 function RectPanel() {
@@ -212,15 +311,19 @@ export function Sidebar() {
       ? 'Rectangular room'
       : tool === 'walls'
         ? 'Walk the walls'
-        : tool === 'door'
-          ? 'Add doors'
-          : tool === 'window'
-            ? 'Add windows'
-            : tool === 'hollow'
-              ? 'Add openings'
-              : selectedRoom
-                ? selectedRoom.name
-                : 'Properties'
+        : tool === 'measure'
+          ? 'Measure'
+          : tool === 'trace'
+            ? 'Trace a room'
+            : tool === 'door'
+              ? 'Add doors'
+              : tool === 'window'
+                ? 'Add windows'
+                : tool === 'hollow'
+                  ? 'Add openings'
+                  : selectedRoom
+                    ? selectedRoom.name
+                    : 'Properties'
 
   return (
     <aside className={`sidebar ${sheetOpen ? 'sheet-open' : 'sheet-collapsed'}`}>
@@ -245,6 +348,24 @@ export function Sidebar() {
         <section>
           <h2>Walk the walls</h2>
           <WallWalker />
+        </section>
+      )}
+
+      {tool === 'measure' && (
+        <section>
+          <h2>Measure</h2>
+          <MeasurePanel />
+        </section>
+      )}
+
+      {tool === 'trace' && (
+        <section>
+          <h2>Trace a room</h2>
+          <p className="panel-help">
+            Click the guide crossings to trace the room corner by corner — points snap hard onto
+            guides, marks and existing corners. Click the start point (or press the walls panel's
+            close) to finish.
+          </p>
         </section>
       )}
 

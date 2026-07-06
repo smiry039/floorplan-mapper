@@ -5,6 +5,8 @@ import { downloadJson, exportPng, parsePlanFile } from '../lib/io'
 
 const TOOLS: Array<{ id: Tool; label: string; icon: string; hint: string }> = [
   { id: 'select', label: 'Select', icon: '⬚', hint: 'Select & edit (V)' },
+  { id: 'measure', label: 'Measure', icon: '⌖', hint: 'Drop measurement guides (M)' },
+  { id: 'trace', label: 'Trace', icon: '✏️', hint: 'Trace a room over the guides (T)' },
   { id: 'rect', label: 'Rectangle', icon: '▭', hint: 'Add a rectangular room (R)' },
   { id: 'walls', label: 'Walls', icon: '📐', hint: 'Walk the walls (W)' },
   { id: 'door', label: 'Door', icon: '🚪', hint: 'Add a door (D)' },

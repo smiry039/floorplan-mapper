@@ -1,126 +1,184 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { usePlan } from '../../store/planStore'
 import { distance, polygonArea } from '../../lib/geometry'
 import { entryUnitLabel, formatArea, formatLength, parseLength } from '../../lib/units'
 import { LengthField } from '../LengthField'
 import { OPENING_LABEL, OpeningEditor, RoomPanel } from '../Sidebar'
 
-// The dock is a slim, contextual control strip that sits BELOW the canvas (the
-// canvas flexes above it), so it never covers what you're drawing.
+// Contextual dock: slim, tool-specific controls that sit BELOW the canvas so
+// the drawing is never covered.
 
-const DIRS: Array<[string, number]> = [
-  ['N', 0],
-  ['NE', 45],
-  ['E', 90],
-  ['SE', 135],
-  ['S', 180],
-  ['SW', 225],
-  ['W', 270],
-  ['NW', 315],
+/** Direction choices for measuring, ortho-first with a custom-angle escape. */
+const DIRS: Array<{ icon: string; deg: number; label: string }> = [
+  { icon: '→', deg: 90, label: 'East' },
+  { icon: '↑', deg: 0, label: 'North' },
+  { icon: '←', deg: 270, label: 'West' },
+  { icon: '↓', deg: 180, label: 'South' },
 ]
 
-function RectDock() {
-  const rectSize = usePlan((s) => s.rectSize)
-  const setRectSize = usePlan((s) => s.setRectSize)
+// ---------------------------------------------------------------- Measure --
+function MeasureDock() {
+  const measure = usePlan((s) => s.measure)
+  const plan = usePlan((s) => s.plan)
   const unit = usePlan((s) => s.plan.unit)
+  const setMeasureAnchor = usePlan((s) => s.setMeasureAnchor)
+  const setMeasureDir = usePlan((s) => s.setMeasureDir)
+  const addMeasurement = usePlan((s) => s.addMeasurement)
+  const clearGuides = usePlan((s) => s.clearGuides)
+  const undo = usePlan((s) => s.undo)
+
+  const [distStr, setDistStr] = useState('')
+  const [angleOpen, setAngleOpen] = useState(false)
+  const inputRef = useRef<HTMLInputElement>(null)
+  const meters = parseLength(distStr, unit)
+  const valid = meters !== null && meters > 0
+  const isOrtho = DIRS.some((d) => d.deg === measure.dirDeg)
+
+  const addMark = () => {
+    if (!valid) return
+    addMeasurement(meters as number)
+    setDistStr('')
+    inputRef.current?.focus()
+  }
+
+  if (!measure.anchor) {
+    return (
+      <div className="m-dock">
+        <p className="m-hint big">
+          Tap the plan where your tape is hooked — the anchor. It snaps to guide crossings and
+          corners.
+        </p>
+        <button className="m-btn primary block" onClick={() => setMeasureAnchor({ x: 0, y: 0 })}>
+          ⌖ Anchor at origin (0, 0)
+        </button>
+      </div>
+    )
+  }
+
   return (
     <div className="m-dock">
-      <div className="m-dock-row">
-        <LengthField
-          label={`Width (${entryUnitLabel(unit)})`}
-          meters={rectSize.width}
-          onCommit={(m) => setRectSize(m, rectSize.height)}
-        />
-        <LengthField
-          label={`Length (${entryUnitLabel(unit)})`}
-          meters={rectSize.height}
-          onCommit={(m) => setRectSize(rectSize.width, m)}
-        />
+      <div className="m-measure-row">
+        <div className="m-dirs">
+          {DIRS.map((d) => (
+            <button
+              key={d.deg}
+              className={measure.dirDeg === d.deg ? 'active' : ''}
+              aria-label={d.label}
+              onClick={() => {
+                setMeasureDir(d.deg)
+                setAngleOpen(false)
+                inputRef.current?.focus()
+              }}
+            >
+              {d.icon}
+            </button>
+          ))}
+          <button
+            className={!isOrtho || angleOpen ? 'active' : ''}
+            aria-label="Custom angle"
+            onClick={() => setAngleOpen((o) => !o)}
+          >
+            ∠
+          </button>
+        </div>
       </div>
-      <p className="m-hint">Tap the canvas to drop the room.</p>
+
+      {angleOpen && (
+        <div className="m-angle-row">
+          <input
+            type="number"
+            inputMode="numeric"
+            value={Math.round(measure.dirDeg)}
+            onChange={(e) => {
+              const n = Number(e.target.value)
+              if (!Number.isNaN(n)) setMeasureDir(n)
+            }}
+          />
+          <span className="muted">° clockwise from north</span>
+        </div>
+      )}
+
+      <div className="m-measure-entry">
+        <input
+          ref={inputRef}
+          className="m-length"
+          inputMode="decimal"
+          enterKeyHint="done"
+          placeholder={`distance from anchor (${entryUnitLabel(unit)})`}
+          value={distStr}
+          onChange={(e) => setDistStr(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') addMark()
+          }}
+        />
+        <button className="m-btn primary" disabled={!valid} onClick={addMark}>
+          Mark
+        </button>
+      </div>
+
+      <div className="m-measure-status">
+        <span className="muted">
+          {plan.guides.length} guide{plan.guides.length === 1 ? '' : 's'} · tap plan to re-anchor
+        </span>
+        <div className="m-walls-actions">
+          <button className="m-btn sm" onClick={undo} title="Undo last mark">
+            ↺
+          </button>
+          <button
+            className="m-btn sm danger"
+            onClick={() => {
+              if (plan.guides.length === 0 || confirm('Clear all guides and marks?')) clearGuides()
+            }}
+          >
+            Clear
+          </button>
+        </div>
+      </div>
     </div>
   )
 }
 
-function WallsDock() {
+// ------------------------------------------------------------------ Trace --
+function TraceDock() {
   const draft = usePlan((s) => s.draft)
   const unit = usePlan((s) => s.plan.unit)
-  const startDraft = usePlan((s) => s.startDraft)
-  const commitSegment = usePlan((s) => s.commitSegment)
-  const undoSegment = usePlan((s) => s.undoSegment)
+  const guides = usePlan((s) => s.plan.guides)
   const closeDraft = usePlan((s) => s.closeDraft)
   const completeRectangle = usePlan((s) => s.completeRectangle)
   const cancelDraft = usePlan((s) => s.cancelDraft)
-  const setPending = usePlan((s) => s.setPending)
-
-  const [lengthStr, setLengthStr] = useState('')
-  const [bearing, setBearing] = useState(90)
-  const meters = parseLength(lengthStr, unit)
-  const valid = meters !== null && meters > 0
-
-  useEffect(() => {
-    if (draft && valid) setPending({ length: meters as number, bearingDeg: bearing })
-    else setPending(null)
-  }, [draft, valid, meters, bearing, setPending])
-  useEffect(() => () => setPending(null), [setPending])
-
-  const addWall = () => {
-    if (!draft || !valid) return
-    commitSegment(meters as number, bearing)
-    setLengthStr('')
-  }
+  const undoSegment = usePlan((s) => s.undoSegment)
+  const setTool = usePlan((s) => s.setTool)
 
   if (!draft) {
     return (
       <div className="m-dock">
-        <button className="m-btn primary block" onClick={() => startDraft({ x: 0, y: 0 })}>
-          Start at origin (0, 0)
+        <p className="m-hint big">
+          {guides.length > 0
+            ? 'Tap the guide crossings to trace the room, corner by corner.'
+            : 'No guides yet — Measure first, or trace freely on the grid.'}
+        </p>
+        <button className="m-btn block" onClick={() => setTool('rect')}>
+          ▭ Quick rectangle instead
         </button>
-        <p className="m-hint">…or tap the canvas to set the first corner. Snaps to existing corners.</p>
       </div>
     )
   }
 
   const v = draft.vertices
-  const walls = v.length - 1
+  const lastLen = v.length >= 2 ? distance(v[v.length - 2], v[v.length - 1]) : null
   const closing = v.length >= 2 ? distance(v[v.length - 1], v[0]) : 0
 
   return (
     <div className="m-dock">
-      <div className="m-dir-strip">
-        {DIRS.map(([label, deg]) => (
-          <button
-            key={label}
-            className={bearing === deg ? 'active' : ''}
-            onClick={() => setBearing(deg)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      <div className="m-dock-row m-walls-entry">
-        <input
-          className="m-length"
-          inputMode="decimal"
-          placeholder={`wall length (${entryUnitLabel(unit)})`}
-          value={lengthStr}
-          onChange={(e) => setLengthStr(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') addWall()
-          }}
-        />
-        <button className="m-btn primary" disabled={!valid} onClick={addWall}>
-          Add ►
-        </button>
-      </div>
       <div className="m-walls-status">
         <span className="muted">
-          {walls} wall{walls === 1 ? '' : 's'}
-          {v.length >= 2 ? ` · closes ${formatLength(closing, unit)}` : ''}
+          {v.length} point{v.length === 1 ? '' : 's'}
+          {lastLen !== null ? ` · last ${formatLength(lastLen, unit)}` : ''}
+          {v.length >= 3 ? ` · closes ${formatLength(closing, unit)}` : ''}
         </span>
         <div className="m-walls-actions">
           {v.length > 1 && (
-            <button className="m-btn sm" onClick={undoSegment} title="Undo last wall">
+            <button className="m-btn sm" onClick={undoSegment} title="Undo last point">
               ↺
             </button>
           )}
@@ -141,6 +199,35 @@ function WallsDock() {
   )
 }
 
+// ------------------------------------------------------- Quick rectangle --
+function RectDock() {
+  const rectSize = usePlan((s) => s.rectSize)
+  const setRectSize = usePlan((s) => s.setRectSize)
+  const unit = usePlan((s) => s.plan.unit)
+  const setTool = usePlan((s) => s.setTool)
+  return (
+    <div className="m-dock">
+      <div className="m-dock-row">
+        <LengthField
+          label={`Width (${entryUnitLabel(unit)})`}
+          meters={rectSize.width}
+          onCommit={(m) => setRectSize(m, rectSize.height)}
+        />
+        <LengthField
+          label={`Length (${entryUnitLabel(unit)})`}
+          meters={rectSize.height}
+          onCommit={(m) => setRectSize(rectSize.width, m)}
+        />
+        <button className="m-btn sm" onClick={() => setTool('trace')} title="Back to trace">
+          ✕
+        </button>
+      </div>
+      <p className="m-hint">Tap the plan to drop the room.</p>
+    </div>
+  )
+}
+
+// --------------------------------------------------------------- Openings --
 function OpeningsDock() {
   const tool = usePlan((s) => s.tool)
   const setTool = usePlan((s) => s.setTool)
@@ -163,6 +250,7 @@ function OpeningsDock() {
   )
 }
 
+// ------------------------------------------------------------------- Edit --
 function SelectDock() {
   const plan = usePlan((s) => s.plan)
   const selection = usePlan((s) => s.selection)
@@ -174,15 +262,11 @@ function SelectDock() {
   const room = plan.rooms.find((r) => r.id === selection.roomId) || null
   const opening = room?.openings.find((o) => o.id === selection.openingId) || null
 
-  // Collapse the editor whenever the selection changes.
   useEffect(() => {
     setExpanded(false)
   }, [selection.roomId, selection.openingId])
 
-  if (!room) {
-    // Nothing selected -> no dock, so the canvas gets the whole screen.
-    return null
-  }
+  if (!room) return null
 
   return (
     <div className="m-dock">
@@ -216,8 +300,9 @@ function SelectDock() {
 
 export function MobileDock() {
   const tool = usePlan((s) => s.tool)
+  if (tool === 'measure') return <MeasureDock />
+  if (tool === 'trace' || tool === 'walls') return <TraceDock />
   if (tool === 'rect') return <RectDock />
-  if (tool === 'walls') return <WallsDock />
   if (tool === 'door' || tool === 'window' || tool === 'hollow') return <OpeningsDock />
   return <SelectDock />
 }

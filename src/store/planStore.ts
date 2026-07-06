@@ -10,6 +10,7 @@ import type {
 } from '../types'
 import { uid } from '../lib/id'
 import { add, bearingToVector, distance } from '../lib/geometry'
+import { guideExists, guidesForMark } from '../lib/guides'
 
 export const DEFAULT_OPENING_WIDTH: Record<OpeningType, number> = {
   door: 0.8,
@@ -56,8 +57,19 @@ function emptyPlan(name = 'Untitled Plan'): FloorPlan {
     name,
     unit: 'metric',
     rooms: [],
+    guides: [],
+    marks: [],
     createdAt: now,
     updatedAt: now,
+  }
+}
+
+/** Fill in fields that older saved plans (pre-guides) don't have. */
+export function normalizePlan(plan: FloorPlan): FloorPlan {
+  return {
+    ...plan,
+    guides: Array.isArray(plan.guides) ? plan.guides : [],
+    marks: Array.isArray(plan.marks) ? plan.marks : [],
   }
 }
 
@@ -66,7 +78,7 @@ function loadInitialPlan(): FloorPlan {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (raw) {
       const plan = JSON.parse(raw) as FloorPlan
-      if (plan && Array.isArray(plan.rooms)) return plan
+      if (plan && Array.isArray(plan.rooms)) return normalizePlan(plan)
     }
   } catch {
     /* ignore corrupt storage */
@@ -108,6 +120,14 @@ function bakeOpenings(vertices: Point[], draftOps: DraftOpening[]): Opening[] {
     })
 }
 
+/** Ephemeral state for the on-site measuring (guides) workflow. */
+export interface MeasureSession {
+  /** Where the tape is hooked. Null until the user picks a start point. */
+  anchor: Point | null
+  /** Compass direction being measured along. */
+  dirDeg: number
+}
+
 export interface PlanState {
   plan: FloorPlan
   tool: Tool
@@ -115,6 +135,7 @@ export interface PlanState {
   draft: WallDraft | null
   pending: PendingSegment | null
   rectSize: { width: number; height: number }
+  measure: MeasureSession
   past: FloorPlan[]
   future: FloorPlan[]
 
@@ -166,6 +187,14 @@ export interface PlanState {
   updateDraftOpening: (id: string, patch: { width?: number; offset?: number }) => void
   removeDraftOpening: (id: string) => void
 
+  // Measuring (construction guides)
+  setMeasureAnchor: (anchor: Point | null) => void
+  setMeasureDir: (dirDeg: number) => void
+  /** Drop a mark `dist` meters from the anchor and square off its guides. */
+  addMeasurement: (dist: number) => void
+  deleteGuide: (id: string) => void
+  clearGuides: () => void
+
   // History
   undo: () => void
   redo: () => void
@@ -200,6 +229,7 @@ export const usePlan = create<PlanState>((set, get) => {
     draft: null,
     pending: null,
     rectSize: { width: 4, height: 3 },
+    measure: { anchor: null, dirDeg: 90 },
     past: [],
     future: [],
 
@@ -212,6 +242,7 @@ export const usePlan = create<PlanState>((set, get) => {
         selection: emptySelection,
         draft: null,
         pending: null,
+        measure: { anchor: null, dirDeg: 90 },
         past: [],
         future: [],
       })
@@ -221,13 +252,15 @@ export const usePlan = create<PlanState>((set, get) => {
     setUnit: (unit) => commit((p) => { p.unit = unit }),
 
     loadPlan: (plan) => {
-      persist(plan)
+      const normalized = normalizePlan(plan)
+      persist(normalized)
       set({
-        plan,
+        plan: normalized,
         tool: 'select',
         selection: emptySelection,
         draft: null,
         pending: null,
+        measure: { anchor: null, dirDeg: 90 },
         past: [],
         future: [],
       })
@@ -236,8 +269,8 @@ export const usePlan = create<PlanState>((set, get) => {
     setTool: (tool) =>
       set((s) => ({
         tool,
-        // Leaving the wall tool abandons any in-progress draft.
-        draft: tool === 'walls' ? s.draft : null,
+        // Leaving a drafting tool abandons any in-progress polygon draft.
+        draft: tool === 'walls' || tool === 'trace' ? s.draft : null,
         pending: null,
       })),
 
@@ -456,6 +489,42 @@ export const usePlan = create<PlanState>((set, get) => {
           ? { draft: { ...s.draft, openings: s.draft.openings.filter((o) => o.id !== id) } }
           : {},
       ),
+
+    setMeasureAnchor: (anchor) =>
+      set((s) => ({ measure: { ...s.measure, anchor: anchor ? { ...anchor } : null } })),
+
+    setMeasureDir: (dirDeg) =>
+      set((s) => ({ measure: { ...s.measure, dirDeg: ((dirDeg % 360) + 360) % 360 } })),
+
+    addMeasurement: (dist) => {
+      const { measure } = get()
+      if (!measure.anchor || !(dist > 0)) return
+      const at = add(measure.anchor, bearingToVector(measure.dirDeg, dist))
+      commit((p) => {
+        p.marks.push({ id: uid('mk_'), at, dist })
+        // Square off guides through the mark AND through the anchor itself
+        // (the anchor's cross line marks where the run of measurements began).
+        for (const g of [
+          ...guidesForMark(at, measure.dirDeg, () => uid('gd_')),
+          ...guidesForMark(measure.anchor!, measure.dirDeg, () => uid('gd_')),
+        ]) {
+          if (!guideExists(p.guides, g)) p.guides.push(g)
+        }
+      })
+    },
+
+    deleteGuide: (id) =>
+      commit((p) => {
+        p.guides = p.guides.filter((g) => g.id !== id)
+      }),
+
+    clearGuides: () => {
+      commit((p) => {
+        p.guides = []
+        p.marks = []
+      })
+      set((s) => ({ measure: { ...s.measure, anchor: null } }))
+    },
 
     undo: () =>
       set((s) => {

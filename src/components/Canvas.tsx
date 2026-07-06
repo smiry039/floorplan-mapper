@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { usePlan, DEFAULT_OPENING_WIDTH } from '../store/planStore'
 import type { FloorPlan, OpeningType, Point } from '../types'
 import {
@@ -12,6 +12,7 @@ import {
   snapPoint,
   sub,
 } from '../lib/geometry'
+import { allIntersections, guideGeom } from '../lib/guides'
 import { formatLength } from '../lib/units'
 import { screenToWorld, worldToScreen, type View } from '../lib/view'
 import { PlanScene } from './PlanScene'
@@ -82,25 +83,33 @@ function nearestOpening(world: Point, plan: FloorPlan, view: View, pxThreshold: 
 
 interface SnapResult {
   point: Point
-  kind: 'corner' | 'opening' | 'origin'
+  kind: 'corner' | 'opening' | 'origin' | 'guide'
 }
 
 /**
- * Find the nearest "feature" to snap a wall-walk point to: an existing room
- * corner, a door/window jamb or centre, or the origin. Lets you start (or
- * continue) a new room exactly from a neighbouring room's geometry.
+ * Find the nearest "feature" to snap a placed point to: an existing room
+ * corner, a door/window jamb or centre, the origin, or (when supplied) a
+ * guide intersection / measurement mark. Guide intersections get a slight
+ * priority so tracing over a dense web of guides feels certain.
  */
-function findSnap(world: Point, plan: FloorPlan, view: View, pxThreshold: number): SnapResult | null {
+function findSnap(
+  world: Point,
+  plan: FloorPlan,
+  view: View,
+  pxThreshold: number,
+  guidePts?: Point[],
+): SnapResult | null {
   let best: SnapResult | null = null
   let bestPx = Infinity
-  const consider = (point: Point, kind: SnapResult['kind']) => {
-    const px = distance(world, point) * view.scale
+  const consider = (point: Point, kind: SnapResult['kind'], bias = 1) => {
+    const px = distance(world, point) * view.scale * bias
     if (px < bestPx) {
       bestPx = px
       best = { point, kind }
     }
   }
   consider({ x: 0, y: 0 }, 'origin')
+  if (guidePts) for (const p of guidePts) consider(p, 'guide', 0.75)
   for (const r of plan.rooms) {
     for (const v of r.vertices) consider(v, 'corner')
     for (const o of r.openings) {
@@ -120,6 +129,7 @@ const SNAP_KIND_LABEL: Record<SnapResult['kind'], string> = {
   corner: 'corner',
   opening: 'opening',
   origin: 'origin',
+  guide: 'guide ✕',
 }
 
 const TOOL_HINTS: Record<string, string> = {
@@ -128,6 +138,8 @@ const TOOL_HINTS: Record<string, string> = {
   door: 'Click on a wall to add a door. Fine-tune position & swing in the panel.',
   window: 'Click on a wall to add a window. Fine-tune position & width in the panel.',
   hollow: 'Click on a wall to add a hollow opening (a plain gap). Set its width & position in the panel.',
+  measure: 'Tap where the tape is hooked (anchor), then enter distances — each one squares off guides.',
+  trace: 'Tap guide intersections to trace the room. Tap the start point to close it.',
 }
 
 export function Canvas({
@@ -154,6 +166,15 @@ export function Canvas({
   const draft = usePlan((s) => s.draft)
   const pending = usePlan((s) => s.pending)
   const selection = usePlan((s) => s.selection)
+  const measure = usePlan((s) => s.measure)
+
+  // Guide intersections + marks are the primary snap targets when measuring
+  // and tracing.
+  const guidePts = useMemo(() => {
+    const pts = allIntersections(plan.guides)
+    for (const m of plan.marks) pts.push(m.at)
+    return pts
+  }, [plan.guides, plan.marks])
 
   // --- Sizing --------------------------------------------------------------
   useEffect(() => {
@@ -240,8 +261,22 @@ export function Canvas({
       return
     }
 
-    if (st.tool === 'walls') {
-      const snapHit = findSnap(world, st.plan, view, touch ? HIT_PX * 1.6 : HIT_PX)
+    if (st.tool === 'measure') {
+      // Hook the tape: snap the anchor to guides/corners/origin when close.
+      const snapHit = findSnap(world, st.plan, view, touch ? HIT_PX * 2 : HIT_PX, guidePts)
+      st.setMeasureAnchor(snapHit ? snapHit.point : wsnap)
+      return
+    }
+
+    if (st.tool === 'walls' || st.tool === 'trace') {
+      const tracing = st.tool === 'trace'
+      const snapHit = findSnap(
+        world,
+        st.plan,
+        view,
+        touch ? HIT_PX * 2 : HIT_PX * (tracing ? 1.4 : 1),
+        tracing ? guidePts : undefined,
+      )
       const place = snapHit ? snapHit.point : wsnap
       if (!st.draft) {
         st.startDraft(place)
@@ -361,7 +396,13 @@ export function Canvas({
 
     const world = screenToWorld(view, sx, sy)
     setCursor(world)
-    setSnap(tool === 'walls' ? findSnap(world, plan, view, HIT_PX) : null)
+    setSnap(
+      tool === 'walls'
+        ? findSnap(world, plan, view, HIT_PX)
+        : tool === 'trace' || tool === 'measure'
+          ? findSnap(world, plan, view, HIT_PX * 1.4, guidePts)
+          : null,
+    )
 
     const d = drag.current
     if (!d) return
@@ -479,6 +520,55 @@ export function Canvas({
 
   const origin = toS({ x: 0, y: 0 })
 
+  // --- Construction guides --------------------------------------------------
+  const guideEls: JSX.Element[] = []
+  const worldDiag = Math.hypot(size.w, size.h) / view.scale
+  for (const g of plan.guides) {
+    let a: Point
+    let b: Point
+    if (g.axis === 'h') {
+      a = { x: tl.x, y: g.c }
+      b = { x: br.x, y: g.c }
+    } else if (g.axis === 'v') {
+      a = { x: g.c, y: tl.y }
+      b = { x: g.c, y: br.y }
+    } else {
+      const G = guideGeom(g)
+      // Center the drawn span on the viewport middle so it always crosses it.
+      const mid = screenToWorld(view, size.w / 2, size.h / 2)
+      const t0 = (mid.x - G.p.x) * G.u.x + (mid.y - G.p.y) * G.u.y
+      a = add(G.p, vscale(G.u, t0 - worldDiag))
+      b = add(G.p, vscale(G.u, t0 + worldDiag))
+    }
+    const sa = toS(a)
+    const sb = toS(b)
+    guideEls.push(
+      <line key={g.id} x1={sa.x} y1={sa.y} x2={sb.x} y2={sb.y} className="guide-line" />,
+    )
+  }
+  for (const m of plan.marks) {
+    const s = toS(m.at)
+    guideEls.push(
+      <g key={m.id} className="mark">
+        <circle cx={s.x} cy={s.y} r={3} />
+        <text x={s.x + 6} y={s.y - 6}>{formatLength(m.dist, plan.unit)}</text>
+      </g>,
+    )
+  }
+  // The measuring anchor + direction arrow.
+  if (tool === 'measure' && measure.anchor) {
+    const s = toS(measure.anchor)
+    const dir = bearingToVector(measure.dirDeg, 1)
+    const tip = { x: s.x + dir.x * 34, y: s.y - dir.y * 34 }
+    guideEls.push(
+      <g key="m-anchor" className="measure-anchor">
+        <circle cx={s.x} cy={s.y} r={9} className="anchor-ring" />
+        <circle cx={s.x} cy={s.y} r={3} className="anchor-dot" />
+        <line x1={s.x} y1={s.y} x2={tip.x} y2={tip.y} className="anchor-arrow" markerEnd="url(#arrowhead)" />
+      </g>,
+    )
+  }
+
   // --- Draft (wall-walking) rendering --------------------------------------
   const draftEls: JSX.Element[] = []
   if (draft && draft.vertices.length > 0) {
@@ -552,7 +642,7 @@ export function Canvas({
     let previewEnd: Point | null = null
     if (pending && pending.length > 0) {
       previewEnd = add(lastV, bearingToVector(pending.bearingDeg, pending.length))
-    } else if (tool === 'walls' && cursor) {
+    } else if ((tool === 'walls' || tool === 'trace') && cursor) {
       previewEnd = snap ? snap.point : snapPoint(cursor, SNAP_M)
     }
     if (previewEnd) {
@@ -596,7 +686,14 @@ export function Canvas({
         }}
         onContextMenu={(e) => e.preventDefault()}
       >
+        <defs>
+          <marker id="arrowhead" markerWidth="7" markerHeight="7" refX="5.5" refY="3.5" orient="auto">
+            <path d="M0,0 L7,3.5 L0,7 Z" className="anchor-arrowhead" />
+          </marker>
+        </defs>
         <g className="grid">{gridLines}</g>
+
+        <g className="guides">{guideEls}</g>
 
         {/* Origin marker */}
         <g className="origin">
@@ -618,8 +715,8 @@ export function Canvas({
 
         <g className="draft">{draftEls}</g>
 
-        {/* Snap indicator while walking walls. */}
-        {tool === 'walls' && snap && (
+        {/* Snap indicator while placing points. */}
+        {(tool === 'walls' || tool === 'trace' || tool === 'measure') && snap && (
           <g className={`snap snap-${snap.kind}`}>
             <circle cx={toS(snap.point).x} cy={toS(snap.point).y} r={8} className="snap-ring" />
             <circle cx={toS(snap.point).x} cy={toS(snap.point).y} r={2} className="snap-dot" />

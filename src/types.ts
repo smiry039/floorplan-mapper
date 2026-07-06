@@ -6,7 +6,15 @@
 
 export type UnitSystem = 'metric' | 'imperial'
 
-export type Tool = 'select' | 'rect' | 'walls' | 'door' | 'window' | 'hollow'
+export type Tool =
+  | 'select'
+  | 'rect'
+  | 'walls'
+  | 'door'
+  | 'window'
+  | 'hollow'
+  | 'measure'
+  | 'trace'
 
 /** A 'hollow' opening is a plain gap in the wall (no door/window symbol). */
 export type OpeningType = 'door' | 'window' | 'hollow'
@@ -56,11 +64,46 @@ export interface DraftOpening {
   width: number
 }
 
+/**
+ * A construction guideline ("squared-off" line), like a pencil line on graph
+ * paper. Guides are infinite lines used while measuring on site: you drop
+ * marks at measured distances and each mark spawns a perpendicular guide.
+ * Rooms are then traced over the guide intersections.
+ *
+ * - 'h' : horizontal line  y = c
+ * - 'v' : vertical line    x = c
+ * - 'a' : angled line through `origin` at `angleDeg` (compass, CW from north)
+ */
+export interface Guide {
+  id: string
+  axis: 'h' | 'v' | 'a'
+  /** For 'h' the y value; for 'v' the x value; unused for 'a'. */
+  c: number
+  /** For 'a' only: a point on the line. */
+  origin?: Point
+  /** For 'a' only: direction of the line in compass degrees. */
+  angleDeg?: number
+}
+
+/**
+ * A measurement mark dropped while measuring: a labelled point at a measured
+ * distance from an anchor. Purely visual bookkeeping (the geometry lives in
+ * the guides), but lets the plan show what was measured where.
+ */
+export interface Mark {
+  id: string
+  at: Point
+  /** Distance (m) from the anchor it was measured from. */
+  dist: number
+}
+
 export interface FloorPlan {
   id: string
   name: string
   unit: UnitSystem
   rooms: Room[]
+  guides: Guide[]
+  marks: Mark[]
   createdAt: number
   updatedAt: number
 }

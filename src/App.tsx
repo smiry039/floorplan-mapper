@@ -9,6 +9,8 @@ import type { Tool } from './types'
 
 const TOOL_KEYS: Record<string, Tool> = {
   v: 'select',
+  m: 'measure',
+  t: 'trace',
   r: 'rect',
   w: 'walls',
   d: 'door',

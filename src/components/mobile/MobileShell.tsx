@@ -5,6 +5,9 @@ import { downloadJson, exportPng, parsePlanFile } from '../../lib/io'
 import { Canvas } from '../Canvas'
 import { MobileDock } from './MobileDock'
 
+// Mobile-first shell: the canvas is the app. Chrome floats over it in small
+// translucent pills; the contextual dock + tab bar sit below and stay slim.
+
 interface Tab {
   label: string
   icon: string
@@ -13,15 +16,20 @@ interface Tab {
 }
 
 const TABS: Tab[] = [
-  { label: 'Select', icon: '⤧', tool: 'select', isActive: (t) => t === 'select' },
-  { label: 'Room', icon: '▭', tool: 'rect', isActive: (t) => t === 'rect' },
-  { label: 'Walls', icon: '📐', tool: 'walls', isActive: (t) => t === 'walls' },
+  { label: 'Measure', icon: '⌖', tool: 'measure', isActive: (t) => t === 'measure' },
+  {
+    label: 'Trace',
+    icon: '✏️',
+    tool: 'trace',
+    isActive: (t) => t === 'trace' || t === 'walls' || t === 'rect',
+  },
   {
     label: 'Openings',
     icon: '🚪',
     tool: 'door',
     isActive: (t) => t === 'door' || t === 'window' || t === 'hollow',
   },
+  { label: 'Edit', icon: '⬚', tool: 'select', isActive: (t) => t === 'select' },
 ]
 
 export function MobileShell({ svgRef }: { svgRef: RefObject<SVGSVGElement> }) {
@@ -58,23 +66,28 @@ export function MobileShell({ svgRef }: { svgRef: RefObject<SVGSVGElement> }) {
 
   return (
     <div className="m-shell">
-      <header className="m-topbar">
-        <input
-          className="m-title"
-          value={plan.name}
-          onChange={(e) => renamePlan(e.target.value)}
-          aria-label="Plan name"
-        />
-        <div className="m-top-actions">
-          <button className="m-iconbtn" disabled={!canUndo} onClick={undo} aria-label="Undo">
-            ↶
-          </button>
-          <button className="m-iconbtn" disabled={!canRedo} onClick={redo} aria-label="Redo">
-            ↷
-          </button>
-          <button className="m-iconbtn" onClick={() => setMenuOpen((o) => !o)} aria-label="Menu">
-            ⋯
-          </button>
+      <div className="m-canvas-area">
+        <Canvas svgRef={svgRef} variant="mobile" />
+
+        {/* Floating chrome over the canvas */}
+        <div className="m-float-top">
+          <input
+            className="m-title"
+            value={plan.name}
+            onChange={(e) => renamePlan(e.target.value)}
+            aria-label="Plan name"
+          />
+          <div className="m-float-pill">
+            <button disabled={!canUndo} onClick={undo} aria-label="Undo">
+              ↶
+            </button>
+            <button disabled={!canRedo} onClick={redo} aria-label="Redo">
+              ↷
+            </button>
+            <button onClick={() => setMenuOpen((o) => !o)} aria-label="Menu">
+              ⋯
+            </button>
+          </div>
         </div>
 
         {menuOpen && (
@@ -138,10 +151,6 @@ export function MobileShell({ svgRef }: { svgRef: RefObject<SVGSVGElement> }) {
             setMenuOpen(false)
           }}
         />
-      </header>
-
-      <div className="m-canvas-area">
-        <Canvas svgRef={svgRef} variant="mobile" />
       </div>
 
       <MobileDock />

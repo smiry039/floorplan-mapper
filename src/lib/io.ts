@@ -27,6 +27,7 @@ const EXPORT_CSS = `
   .grid-line, .grid-major, .axis, .origin { display: none; }
   .vertex-handle, .draft, .preview, .hover { display: none; }
   .opening-dim-tick, .opening-dim-line, .opening-dim-text { display: none; }
+  .guides, .measure-anchor, .snap { display: none; }
   .room-fill { stroke: none; fill-opacity: 0.55; }
   /* Wall width comes from each segment's own stroke-width attribute. */
   .wall { stroke: #141414; stroke-linecap: square; stroke-linejoin: miter; fill: none; }
